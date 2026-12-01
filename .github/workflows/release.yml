@@ -1,0 +1,73 @@
+name: Build and release wasm3
+
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "18 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wasm3-release
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/master'
+    runs-on: macos-26
+    steps:
+      - name: Check the latest Wasm3 release
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api repos/wasm3/wasm3/releases/latest --jq '.tag_name // empty')
+          if [[ -z "$tag" ]]; then
+            echo "Could not determine the latest Wasm3 release." >&2
+            exit 1
+          fi
+
+          release_state=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$tag\") | .draft")
+          if [[ "$release_state" == *false* ]]; then
+            echo "Wasm3 $tag is already published."
+            exit 0
+          fi
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "draft=$release_state" >> "$GITHUB_OUTPUT"
+
+      - name: Check out build scripts
+        if: steps.upstream.outputs.tag != ''
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build XCFramework
+        if: steps.upstream.outputs.tag != ''
+        env:
+          WASM3_TAG: ${{ steps.upstream.outputs.tag }}
+        run: ./build-apple.sh "$WASM3_TAG"
+
+      - name: Publish release
+        if: steps.upstream.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WASM3_TAG: ${{ steps.upstream.outputs.tag }}
+          EXISTING_DRAFT: ${{ steps.upstream.outputs.draft }}
+        run: |
+          checksum=$(shasum -a 256 wasm3.xcframework.zip | cut -d ' ' -f 1)
+          notes="wasm3.xcframework.zip SHA-256: \`$checksum\`"
+          if [[ "$EXISTING_DRAFT" == true ]]; then
+            gh release upload "$WASM3_TAG" wasm3.xcframework.zip --clobber
+            gh release edit "$WASM3_TAG" --draft=false --notes "$notes"
+          else
+            gh release create "$WASM3_TAG" wasm3.xcframework.zip \
+              --target "$GITHUB_SHA" --title "$WASM3_TAG" --notes "$notes"
+          fi

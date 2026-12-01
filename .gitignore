@@ -1,0 +1,4 @@
+.DS_Store
+/build/
+/wasm3.xcframework/
+/wasm3.xcframework.zip
