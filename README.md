@@ -15,7 +15,7 @@ A static [Wasm3](https://github.com/wasm3/wasm3) XCFramework for Apple apps, mod
 | visionOS devices         | arm64           | 1.0                          |
 | visionOS Simulator       | arm64, x86_64   | 1.0                          |
 
-The XCFramework exposes the core Wasm3 C API for loading WebAssembly modules, binding host functions, and calling exports. The build has WASI disabled and requires no third-party libraries at link time. Wasm3 would require a port to replace the file I/O and POSIX APIs unavailable in DriverKit.
+The XCFramework exposes the core Wasm3 C API for loading WebAssembly modules, binding host functions, and calling exports. The build has WASI disabled and requires no third-party libraries at link time. The iOS and iPadOS device libraries use Wasm3’s explicit memory bounds checks so apps can load WebAssembly without the Extended Virtual Addressing entitlement. Wasm3 would require a port to replace the file I/O and POSIX APIs unavailable in DriverKit.
 
 ## Use in Xcode
 
